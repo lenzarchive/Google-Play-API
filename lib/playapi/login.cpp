@@ -1,5 +1,7 @@
 #include <iostream>
+#ifndef _WIN32
 #include <pwd.h>
+#endif
 #include <cstring>
 #include <sstream>
 #include <playapi/login.h>
