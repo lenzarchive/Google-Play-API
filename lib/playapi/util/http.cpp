@@ -6,6 +6,27 @@
 #include <thread>
 #include <memory>
 #include <sstream>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <string>
+static std::string win_ca_bundle() {
+    wchar_t p[MAX_PATH];
+    DWORD n = GetModuleFileNameW(nullptr, p, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return {};
+    std::wstring w(p, n);
+    w.resize(w.find_last_of(L"\\/") + 1);
+    w += L"ca-bundle.crt";
+    if (GetFileAttributesW(w.c_str()) == INVALID_FILE_ATTRIBUTES) return {};
+    int l = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    if (l <= 1) return {};
+    std::string s(l - 1, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, &s[0], l, nullptr, nullptr);
+    return s;
+}
+#endif
 
 using namespace playapi;
 
@@ -144,6 +165,11 @@ CURL* http_request::build(std::stringstream& output, bool copy_body) {
     }
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeout);
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, follow_location ? 1L : 0L);
+#ifdef _WIN32
+    static const std::string ca_bundle = win_ca_bundle();
+    if (!ca_bundle.empty())
+        curl_easy_setopt(curl, CURLOPT_CAINFO, ca_bundle.c_str());
+#endif
 
 #ifndef NDEBUG
     printf("http request: %s, body = %s\n", url.c_str(), body.c_str());
